@@ -865,14 +865,14 @@ mod tests {
             ]
         );
 
-        let cloud_requirements =
+        let managed_requirements =
             sample_hook_run(HookRunStatus::Blocked, HookSource::CloudRequirements);
 
         assert_eq!(
-            hook_run_metric_tags(&cloud_requirements),
+            hook_run_metric_tags(&managed_requirements),
             [
                 ("hook_name", "Stop"),
-                ("source", "cloud_requirements"),
+                ("source", "managed_requirements"),
                 ("status", "blocked"),
             ]
         );
