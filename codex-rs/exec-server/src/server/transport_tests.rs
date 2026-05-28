@@ -19,6 +19,7 @@ use super::ExecServerListenTransport;
 use super::parse_listen_url;
 use super::run_stdio_connection_with_io;
 use super::run_transport;
+use super::tokens_match;
 use crate::ExecServerRuntimePaths;
 use crate::protocol::INITIALIZE_METHOD;
 use crate::protocol::INITIALIZED_METHOD;
@@ -169,6 +170,12 @@ fn connection_token_rejects_empty_value() {
         Err(err) => err,
     };
     assert_eq!(err.to_string(), "--connection-token must not be empty");
+}
+
+#[test]
+fn tokens_match_only_for_same_value() {
+    assert!(tokens_match("secret", "secret"));
+    assert!(!tokens_match("other", "secret"));
 }
 
 async fn write_jsonrpc_line(writer: &mut tokio::io::DuplexStream, message: &JSONRPCMessage) {

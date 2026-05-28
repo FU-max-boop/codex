@@ -13,6 +13,9 @@ use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing::any;
 use axum::routing::get;
+use constant_time_eq::constant_time_eq_32;
+use sha2::Digest;
+use sha2::Sha256;
 use std::io::Write as _;
 use std::net::SocketAddr;
 use tokio::io;
@@ -245,7 +248,20 @@ fn request_has_token(uri: &Uri, expected_token: &str) -> bool {
     request_url.set_query(uri.query());
     request_url
         .query_pairs()
-        .any(|(key, value)| key == "token" && value == expected_token)
+        .any(|(key, value)| key == "token" && tokens_match(value.as_ref(), expected_token))
+}
+
+fn tokens_match(actual_token: &str, expected_token: &str) -> bool {
+    constant_time_eq_32(
+        &sha256_digest(actual_token.as_bytes()),
+        &sha256_digest(expected_token.as_bytes()),
+    )
+}
+
+fn sha256_digest(input: &[u8]) -> [u8; 32] {
+    let mut digest = [0u8; 32];
+    digest.copy_from_slice(&Sha256::digest(input));
+    digest
 }
 
 #[cfg(test)]
