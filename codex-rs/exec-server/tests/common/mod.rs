@@ -148,10 +148,24 @@ fn maybe_run_exec_server_from_test_binary(guard: Option<&TestBinaryDispatchGuard
         eprintln!("expected listen URL");
         std::process::exit(1);
     };
-    if args.next().is_some() {
-        eprintln!("unexpected extra arguments");
-        std::process::exit(1);
-    }
+    let connection_token = match args.next() {
+        Some(flag) if flag == "--connection-token" => {
+            let Some(connection_token) = args.next() else {
+                eprintln!("expected connection token");
+                std::process::exit(1);
+            };
+            if args.next().is_some() {
+                eprintln!("unexpected extra arguments");
+                std::process::exit(1);
+            }
+            Some(connection_token)
+        }
+        Some(flag) => {
+            eprintln!("unexpected extra argument `{flag}`");
+            std::process::exit(1);
+        }
+        None => None,
+    };
 
     let current_exe = match env::current_exe() {
         Ok(current_exe) => current_exe,
@@ -180,8 +194,17 @@ fn maybe_run_exec_server_from_test_binary(guard: Option<&TestBinaryDispatchGuard
             std::process::exit(1);
         }
     };
-    let exit_code = match runtime.block_on(codex_exec_server::run_main(&listen_url, runtime_paths))
-    {
+    let run_result = match connection_token {
+        Some(connection_token) => {
+            runtime.block_on(codex_exec_server::run_main_with_connection_token(
+                &listen_url,
+                codex_exec_server::DirectWebSocketConnectionToken::new(connection_token),
+                runtime_paths,
+            ))
+        }
+        None => runtime.block_on(codex_exec_server::run_main(&listen_url, runtime_paths)),
+    };
+    let exit_code = match run_result {
         Ok(()) => 0,
         Err(error) => {
             eprintln!("exec-server failed: {error}");
