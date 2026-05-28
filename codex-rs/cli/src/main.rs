@@ -518,6 +518,8 @@ struct ExecServerCommand {
     use_agent_identity_auth: bool,
 }
 
+const CODEX_EXEC_SERVER_CONNECTION_TOKEN_ENV_VAR: &str = "CODEX_EXEC_SERVER_CONNECTION_TOKEN";
+
 impl std::fmt::Debug for ExecServerCommand {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ExecServerCommand")
@@ -1544,7 +1546,7 @@ async fn run_exec_server_command(
             .listen
             .as_deref()
             .unwrap_or(codex_exec_server::DEFAULT_LISTEN_URL);
-        match cmd.connection_token {
+        match resolve_exec_server_connection_token(cmd.connection_token)? {
             Some(connection_token) => codex_exec_server::run_main_with_connection_token(
                 listen_url,
                 connection_token,
@@ -1636,6 +1638,34 @@ fn parse_connection_token(value: &str) -> Result<String, String> {
         return Err("connection token must not be empty".to_string());
     }
     Ok(value.to_string())
+}
+
+fn resolve_exec_server_connection_token(
+    connection_token: Option<String>,
+) -> anyhow::Result<Option<String>> {
+    resolve_exec_server_connection_token_with(connection_token, |env_var| std::env::var(env_var))
+}
+
+fn resolve_exec_server_connection_token_with<F>(
+    connection_token: Option<String>,
+    read_env: F,
+) -> anyhow::Result<Option<String>>
+where
+    F: FnOnce(&str) -> Result<String, std::env::VarError>,
+{
+    if connection_token.is_some() {
+        return Ok(connection_token);
+    }
+
+    match read_env(CODEX_EXEC_SERVER_CONNECTION_TOKEN_ENV_VAR) {
+        Ok(connection_token) => parse_connection_token(&connection_token)
+            .map(Some)
+            .map_err(anyhow::Error::msg),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(std::env::VarError::NotUnicode(_)) => anyhow::bail!(
+            "environment variable `{CODEX_EXEC_SERVER_CONNECTION_TOKEN_ENV_VAR}` is not valid Unicode"
+        ),
+    }
 }
 
 async fn load_exec_server_config(
@@ -3083,6 +3113,39 @@ mod tests {
 
         assert!(debug.contains("<redacted>"));
         assert!(!debug.contains("secret"));
+    }
+
+    #[test]
+    fn exec_server_connection_token_env_supplies_default() {
+        let connection_token = resolve_exec_server_connection_token_with(None, |env_var| {
+            assert_eq!(env_var, CODEX_EXEC_SERVER_CONNECTION_TOKEN_ENV_VAR);
+            Ok("secret".to_string())
+        })
+        .expect("env token should resolve");
+
+        assert_eq!(connection_token, Some("secret".to_string()));
+    }
+
+    #[test]
+    fn exec_server_connection_token_flag_overrides_env_default() {
+        let connection_token =
+            resolve_exec_server_connection_token_with(Some("flag".to_string()), |_| {
+                panic!("explicit connection token should not read env")
+            })
+            .expect("flag token should resolve");
+
+        assert_eq!(connection_token, Some("flag".to_string()));
+    }
+
+    #[test]
+    fn exec_server_connection_token_env_rejects_empty_value() {
+        let err = resolve_exec_server_connection_token_with(None, |_| Ok(String::new()))
+            .expect_err("empty env token should reject");
+
+        assert!(
+            err.to_string()
+                .contains("connection token must not be empty")
+        );
     }
 
     #[test]

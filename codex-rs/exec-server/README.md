@@ -24,13 +24,19 @@ The CLI entrypoint supports:
 - `ws://IP:PORT` (default)
 - `ws://IP:PORT` with `--connection-token TOKEN` for direct websocket clients
   that connect with `?token=TOKEN`
+- `CODEX_EXEC_SERVER_CONNECTION_TOKEN=TOKEN` as the default for
+  `--connection-token` when the flag is omitted
 - `--remote URL --environment-id ID [--name NAME]`
 
-When `--connection-token` is set, direct websocket upgrades on `/` require the
-matching `token` query parameter. For example:
+When `--connection-token` is set, or when `CODEX_EXEC_SERVER_CONNECTION_TOKEN`
+supplies its default, direct websocket upgrades on `/` require the matching
+`token` query parameter. The CLI flag wins when both are set. For example:
 
 ```sh
 codex exec-server --listen ws://127.0.0.1:4512 --connection-token secret
+# connect to ws://127.0.0.1:4512/?token=secret
+
+CODEX_EXEC_SERVER_CONNECTION_TOKEN=secret codex exec-server --listen ws://127.0.0.1:4512
 # connect to ws://127.0.0.1:4512/?token=secret
 ```
 
