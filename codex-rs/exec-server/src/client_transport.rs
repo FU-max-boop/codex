@@ -58,19 +58,20 @@ impl ExecServerClient {
     ) -> Result<Self, ExecServerError> {
         ensure_rustls_crypto_provider();
         let websocket_url = args.websocket_url.clone();
+        let websocket_url_for_logs = websocket_url_without_query(&websocket_url);
         let connect_timeout = args.connect_timeout;
         let (stream, _) = timeout(connect_timeout, connect_async(websocket_url.as_str()))
             .await
             .map_err(|_| ExecServerError::WebSocketConnectTimeout {
-                url: websocket_url.clone(),
+                url: websocket_url_for_logs.clone(),
                 timeout: connect_timeout,
             })?
             .map_err(|source| ExecServerError::WebSocketConnect {
-                url: websocket_url.clone(),
+                url: websocket_url_for_logs.clone(),
                 source,
             })?;
 
-        let connection_label = format!("exec-server websocket {websocket_url}");
+        let connection_label = format!("exec-server websocket {websocket_url_for_logs}");
         let connection = if is_rendezvous_harness_url(&websocket_url) {
             harness_connection_from_websocket(stream, connection_label)
         } else {
@@ -128,6 +129,17 @@ fn is_rendezvous_harness_url(websocket_url: &str) -> bool {
         .split('&')
         .filter_map(|pair| pair.split_once('='))
         .any(|(key, value)| key == "role" && value == "harness")
+}
+
+fn websocket_url_without_query(websocket_url: &str) -> String {
+    let Ok(mut websocket_url) = reqwest::Url::parse(websocket_url) else {
+        return websocket_url.split_once('?').map_or_else(
+            || websocket_url.to_string(),
+            |(url, _query)| url.to_string(),
+        );
+    };
+    websocket_url.set_query(None);
+    websocket_url.to_string()
 }
 
 fn stdio_command_process(stdio_command: &StdioExecServerCommand) -> Command {

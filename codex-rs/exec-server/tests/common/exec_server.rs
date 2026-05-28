@@ -58,14 +58,17 @@ pub(crate) fn test_codex_helper_paths() -> anyhow::Result<TestCodexHelperPaths> 
 }
 
 pub(crate) async fn exec_server() -> anyhow::Result<ExecServerHarness> {
-    exec_server_with_connection_token(/*connection_token*/ None).await
+    exec_server_with_env(std::iter::empty::<(&str, &str)>()).await
 }
 
 pub(crate) async fn exec_server_with_connection_token(
-    connection_token: Option<&str>,
+    connection_token: &str,
 ) -> anyhow::Result<ExecServerHarness> {
-    exec_server_with_env_and_connection_token(std::iter::empty::<(&str, &str)>(), connection_token)
-        .await
+    exec_server_with_env_and_connection_token(
+        std::iter::empty::<(&str, &str)>(),
+        Some(connection_token),
+    )
+    .await
 }
 
 pub(crate) async fn exec_server_with_env<I, K, V>(env: I) -> anyhow::Result<ExecServerHarness>

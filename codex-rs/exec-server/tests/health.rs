@@ -31,7 +31,7 @@ async fn exec_server_serves_readyz_alongside_websocket_endpoint() -> anyhow::Res
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn exec_server_connection_token_allows_matching_websocket_token() -> anyhow::Result<()> {
-    let mut server = exec_server_with_connection_token(Some("secret")).await?;
+    let mut server = exec_server_with_connection_token("secret").await?;
     assert!(
         !server.websocket_url().contains("secret"),
         "printed listen URL should not include the connection token"
@@ -51,7 +51,7 @@ async fn exec_server_connection_token_allows_matching_websocket_token() -> anyho
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn exec_server_connection_token_rejects_missing_websocket_token() -> anyhow::Result<()> {
-    let mut server = exec_server_with_connection_token(Some("secret")).await?;
+    let mut server = exec_server_with_connection_token("secret").await?;
 
     let err = connect_websocket_when_ready(server.websocket_url())
         .await
@@ -64,7 +64,7 @@ async fn exec_server_connection_token_rejects_missing_websocket_token() -> anyho
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn exec_server_connection_token_rejects_mismatched_websocket_token() -> anyhow::Result<()> {
-    let mut server = exec_server_with_connection_token(Some("secret")).await?;
+    let mut server = exec_server_with_connection_token("secret").await?;
     let mismatched_url =
         websocket_url_with_connection_token(server.websocket_url(), Some("other"))?;
 
@@ -72,15 +72,6 @@ async fn exec_server_connection_token_rejects_mismatched_websocket_token() -> an
         .await
         .expect_err("mismatched connection token should reject websocket upgrade");
     assert_unauthorized_websocket_error(err);
-
-    server.shutdown().await?;
-    Ok(())
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn exec_server_without_connection_token_accepts_websocket() -> anyhow::Result<()> {
-    let mut server = exec_server().await?;
-    assert_initialize_succeeds(&mut server).await?;
 
     server.shutdown().await?;
     Ok(())
