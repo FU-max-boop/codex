@@ -95,5 +95,7 @@ pub use remote::RemoteEnvironmentConfig;
 pub use remote::run_remote_environment;
 pub use runtime_paths::ExecServerRuntimePaths;
 pub use server::DEFAULT_LISTEN_URL;
+pub use server::DirectWebSocketConnectionToken;
 pub use server::ExecServerListenUrlParseError;
 pub use server::run_main;
+pub use server::run_main_with_connection_token;

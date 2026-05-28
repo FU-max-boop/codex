@@ -22,7 +22,22 @@ the wire.
 The CLI entrypoint supports:
 
 - `ws://IP:PORT` (default)
+- `ws://IP:PORT` with `--connection-token TOKEN` for direct websocket clients
+  that connect with `?token=TOKEN`
 - `--remote URL --environment-id ID [--name NAME]`
+
+When `--connection-token` is set, direct websocket upgrades on `/` require the
+matching `token` query parameter. For example:
+
+```sh
+codex exec-server --listen ws://127.0.0.1:4512 --connection-token secret
+# connect to ws://127.0.0.1:4512/?token=secret
+```
+
+The server still prints a secret-free `ws://IP:PORT` listen URL, and `/readyz`
+remains unauthenticated. Without `--connection-token`, direct websocket
+connections keep the existing unauthenticated behavior. `stdio` and `--remote`
+are unchanged.
 
 Remote mode registers the local exec-server with the environment registry,
 then reconnects to the service-provided rendezvous websocket as the environment.

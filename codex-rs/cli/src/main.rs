@@ -492,6 +492,14 @@ struct ExecServerCommand {
     #[arg(long = "listen", value_name = "URL", conflicts_with = "remote")]
     listen: Option<String>,
 
+    /// Pre-shared token required by direct websocket clients as `?token=...`.
+    #[arg(
+        long = "connection-token",
+        value_name = "TOKEN",
+        conflicts_with = "remote"
+    )]
+    connection_token: Option<String>,
+
     /// Register this exec-server as a remote environment using the given base URL.
     #[arg(long = "remote", value_name = "URL", requires = "environment_id")]
     remote: Option<String>,
@@ -1518,9 +1526,18 @@ async fn run_exec_server_command(
             .listen
             .as_deref()
             .unwrap_or(codex_exec_server::DEFAULT_LISTEN_URL);
-        codex_exec_server::run_main(listen_url, runtime_paths)
+        match cmd.connection_token {
+            Some(connection_token) => codex_exec_server::run_main_with_connection_token(
+                listen_url,
+                codex_exec_server::DirectWebSocketConnectionToken::new(connection_token),
+                runtime_paths,
+            )
             .await
-            .map_err(anyhow::Error::from_boxed)
+            .map_err(anyhow::Error::from_boxed),
+            None => codex_exec_server::run_main(listen_url, runtime_paths)
+                .await
+                .map_err(anyhow::Error::from_boxed),
+        }
     }
 }
 
@@ -3000,6 +3017,21 @@ mod tests {
                 strict_config: true,
                 ..
             }))
+        );
+    }
+
+    #[test]
+    fn exec_server_connection_token_flag_parses() {
+        let cli =
+            MultitoolCli::try_parse_from(["codex", "exec-server", "--connection-token", "secret"])
+                .expect("parse");
+
+        assert_matches!(
+            cli.subcommand,
+            Some(Subcommand::ExecServer(ExecServerCommand {
+                connection_token: Some(token),
+                ..
+            })) if token == "secret"
         );
     }
 

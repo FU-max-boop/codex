@@ -31,6 +31,7 @@ pub(crate) struct ExecServerHarness {
     _helper_paths: TestCodexHelperPaths,
     child: Child,
     websocket_url: String,
+    websocket_connection_url: String,
     websocket: tokio_tungstenite::WebSocketStream<
         tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
     >,
@@ -57,10 +58,29 @@ pub(crate) fn test_codex_helper_paths() -> anyhow::Result<TestCodexHelperPaths> 
 }
 
 pub(crate) async fn exec_server() -> anyhow::Result<ExecServerHarness> {
-    exec_server_with_env(std::iter::empty::<(&str, &str)>()).await
+    exec_server_with_connection_token(/*connection_token*/ None).await
+}
+
+pub(crate) async fn exec_server_with_connection_token(
+    connection_token: Option<&str>,
+) -> anyhow::Result<ExecServerHarness> {
+    exec_server_with_env_and_connection_token(std::iter::empty::<(&str, &str)>(), connection_token)
+        .await
 }
 
 pub(crate) async fn exec_server_with_env<I, K, V>(env: I) -> anyhow::Result<ExecServerHarness>
+where
+    I: IntoIterator<Item = (K, V)>,
+    K: AsRef<std::ffi::OsStr>,
+    V: AsRef<std::ffi::OsStr>,
+{
+    exec_server_with_env_and_connection_token(env, /*connection_token*/ None).await
+}
+
+async fn exec_server_with_env_and_connection_token<I, K, V>(
+    env: I,
+    connection_token: Option<&str>,
+) -> anyhow::Result<ExecServerHarness>
 where
     I: IntoIterator<Item = (K, V)>,
     K: AsRef<std::ffi::OsStr>,
@@ -70,6 +90,9 @@ where
     let codex_home = TempDir::new()?;
     let mut child = Command::new(&helper_paths.codex_exe);
     child.args(["exec-server", "--listen", "ws://127.0.0.1:0"]);
+    if let Some(connection_token) = connection_token {
+        child.args(["--connection-token", connection_token]);
+    }
     child.stdin(Stdio::null());
     child.stdout(Stdio::piped());
     child.stderr(Stdio::inherit());
@@ -79,12 +102,15 @@ where
     let mut child = child.spawn()?;
 
     let websocket_url = read_listen_url_from_stdout(&mut child).await?;
-    let (websocket, _) = connect_websocket_when_ready(&websocket_url).await?;
+    let websocket_connection_url =
+        websocket_url_with_connection_token(&websocket_url, connection_token)?;
+    let (websocket, _) = connect_websocket_when_ready(&websocket_connection_url).await?;
     Ok(ExecServerHarness {
         _codex_home: codex_home,
         _helper_paths: helper_paths,
         child,
         websocket_url,
+        websocket_connection_url,
         websocket,
         next_request_id: 1,
     })
@@ -101,7 +127,7 @@ impl ExecServerHarness {
     }
 
     pub(crate) async fn reconnect_websocket(&mut self) -> anyhow::Result<()> {
-        let (websocket, _) = connect_websocket_when_ready(&self.websocket_url).await?;
+        let (websocket, _) = connect_websocket_when_ready(&self.websocket_connection_url).await?;
         self.websocket = websocket;
         Ok(())
     }
@@ -213,7 +239,7 @@ impl ExecServerHarness {
     }
 }
 
-async fn connect_websocket_when_ready(
+pub(crate) async fn connect_websocket_when_ready(
     websocket_url: &str,
 ) -> anyhow::Result<(
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>,
@@ -236,6 +262,19 @@ async fn connect_websocket_when_ready(
             Err(err) => return Err(err.into()),
         }
     }
+}
+
+pub(crate) fn websocket_url_with_connection_token(
+    websocket_url: &str,
+    connection_token: Option<&str>,
+) -> anyhow::Result<String> {
+    let mut websocket_url = reqwest::Url::parse(websocket_url)?;
+    if let Some(connection_token) = connection_token {
+        websocket_url
+            .query_pairs_mut()
+            .append_pair("token", connection_token);
+    }
+    Ok(websocket_url.to_string())
 }
 
 async fn read_listen_url_from_stdout(child: &mut Child) -> anyhow::Result<String> {

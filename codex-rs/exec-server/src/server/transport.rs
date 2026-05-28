@@ -6,6 +6,7 @@ use axum::extract::ws::WebSocketUpgrade;
 use axum::http::Request;
 use axum::http::StatusCode;
 use axum::http::header::ORIGIN;
+use axum::http::Uri;
 use axum::middleware;
 use axum::middleware::Next;
 use axum::response::IntoResponse;
@@ -37,6 +38,12 @@ pub(crate) enum ExecServerListenTransport {
 pub enum ExecServerListenUrlParseError {
     UnsupportedListenUrl(String),
     InvalidWebSocketListenUrl(String),
+}
+
+#[derive(Clone)]
+pub(crate) enum DirectWebSocketAuth {
+    Unauthenticated,
+    ConnectionToken(String),
 }
 
 impl std::fmt::Display for ExecServerListenUrlParseError {
@@ -79,11 +86,12 @@ pub(crate) fn parse_listen_url(
 
 pub(crate) async fn run_transport(
     listen_url: &str,
+    direct_websocket_auth: DirectWebSocketAuth,
     runtime_paths: ExecServerRuntimePaths,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     match parse_listen_url(listen_url)? {
         ExecServerListenTransport::WebSocket(bind_address) => {
-            run_websocket_listener(bind_address, runtime_paths).await
+            run_websocket_listener(bind_address, direct_websocket_auth, runtime_paths).await
         }
         ExecServerListenTransport::Stdio => run_stdio_connection(runtime_paths).await,
     }
@@ -118,6 +126,7 @@ where
 
 async fn run_websocket_listener(
     bind_address: SocketAddr,
+    direct_websocket_auth: DirectWebSocketAuth,
     runtime_paths: ExecServerRuntimePaths,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let listener = TcpListener::bind(bind_address).await?;
@@ -131,7 +140,10 @@ async fn run_websocket_listener(
         .route("/", any(websocket_upgrade_handler))
         .route("/readyz", get(readiness_handler))
         .layer(middleware::from_fn(reject_requests_with_origin_header))
-        .with_state(ExecServerWebSocketState { processor });
+        .with_state(ExecServerWebSocketState {
+            direct_websocket_auth,
+            processor,
+        });
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),
@@ -142,6 +154,7 @@ async fn run_websocket_listener(
 
 #[derive(Clone)]
 struct ExecServerWebSocketState {
+    direct_websocket_auth: DirectWebSocketAuth,
     processor: ConnectionProcessor,
 }
 
@@ -168,18 +181,44 @@ async fn reject_requests_with_origin_header(
 async fn websocket_upgrade_handler(
     websocket: WebSocketUpgrade,
     ConnectInfo(peer_addr): ConnectInfo<SocketAddr>,
+    uri: Uri,
     State(state): State<ExecServerWebSocketState>,
-) -> impl IntoResponse {
+) -> Response {
+    if !state.direct_websocket_auth.allows(&uri) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+
     info!(%peer_addr, "exec-server websocket client connected");
-    websocket.on_upgrade(move |stream| async move {
-        state
-            .processor
-            .run_connection(JsonRpcConnection::from_axum_websocket(
-                stream,
-                format!("exec-server websocket {peer_addr}"),
-            ))
-            .await;
-    })
+    websocket
+        .on_upgrade(move |stream| async move {
+            state
+                .processor
+                .run_connection(JsonRpcConnection::from_axum_websocket(
+                    stream,
+                    format!("exec-server websocket {peer_addr}"),
+                ))
+                .await;
+        })
+        .into_response()
+}
+
+impl DirectWebSocketAuth {
+    fn allows(&self, uri: &Uri) -> bool {
+        match self {
+            Self::Unauthenticated => true,
+            Self::ConnectionToken(expected_token) => request_has_token(uri, expected_token),
+        }
+    }
+}
+
+fn request_has_token(uri: &Uri, expected_token: &str) -> bool {
+    let Ok(mut request_url) = reqwest::Url::parse("ws://exec-server.invalid") else {
+        return false;
+    };
+    request_url.set_query(uri.query());
+    request_url
+        .query_pairs()
+        .any(|(key, value)| key == "token" && value == expected_token)
 }
 
 #[cfg(test)]
