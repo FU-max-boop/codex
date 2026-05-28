@@ -101,9 +101,9 @@ async fn assert_initialize_succeeds(
 }
 
 fn assert_unauthorized_websocket_error(err: anyhow::Error) {
-    let websocket_error = err
-        .downcast_ref::<Error>()
-        .expect("websocket rejection should be a tungstenite error");
+    let Some(websocket_error) = err.downcast_ref::<Error>() else {
+        panic!("websocket rejection should be a tungstenite error");
+    };
     let Error::Http(response) = websocket_error else {
         panic!("expected websocket HTTP rejection, got {websocket_error:?}");
     };

@@ -33,9 +33,23 @@ pub enum EnvironmentDefault {
 }
 
 /// Default provider backed by `CODEX_EXEC_SERVER_URL`.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct DefaultEnvironmentProvider {
     exec_server_url: Option<String>,
+}
+
+impl std::fmt::Debug for DefaultEnvironmentProvider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DefaultEnvironmentProvider")
+            .field(
+                "exec_server_url",
+                &self
+                    .exec_server_url
+                    .as_deref()
+                    .map(crate::client_api::websocket_url_without_query),
+            )
+            .finish()
+    }
 }
 
 impl DefaultEnvironmentProvider {
@@ -195,5 +209,20 @@ mod tests {
             environments[REMOTE_ENVIRONMENT_ID].exec_server_url(),
             Some("ws://127.0.0.1:8765")
         );
+    }
+
+    #[test]
+    fn debug_output_redacts_exec_server_url_query() {
+        let provider =
+            DefaultEnvironmentProvider::new(Some("ws://127.0.0.1:8765/?token=secret".to_string()));
+        let snapshot = provider.snapshot_inner();
+
+        let provider_debug = format!("{provider:?}");
+        let snapshot_debug = format!("{snapshot:?}");
+
+        assert!(provider_debug.contains("ws://127.0.0.1:8765/"));
+        assert!(snapshot_debug.contains("ws://127.0.0.1:8765/"));
+        assert!(!provider_debug.contains("secret"));
+        assert!(!snapshot_debug.contains("secret"));
     }
 }
