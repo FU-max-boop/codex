@@ -9,7 +9,7 @@ use crate::HttpClient;
 use crate::client::LazyRemoteExecServerClient;
 use crate::client::http_client::ReqwestHttpClient;
 use crate::client_api::ExecServerTransportParams;
-use crate::client_api::websocket_url_without_query;
+use crate::client_api::WebSocketUrl;
 use crate::environment_provider::DefaultEnvironmentProvider;
 use crate::environment_provider::EnvironmentDefault;
 use crate::environment_provider::EnvironmentProvider;
@@ -258,7 +258,7 @@ impl EnvironmentManager {
                 "environment id cannot be empty".to_string(),
             ));
         }
-        let (exec_server_url, disabled) = normalize_exec_server_url(Some(exec_server_url));
+        let (exec_server_url, disabled) = normalize_exec_server_url(Some(exec_server_url.into()));
         if disabled {
             return Err(ExecServerError::Protocol(
                 "remote environment cannot use disabled exec-server url".to_string(),
@@ -285,7 +285,7 @@ impl EnvironmentManager {
 /// paths used by filesystem helpers.
 #[derive(Clone)]
 pub struct Environment {
-    exec_server_url: Option<String>,
+    exec_server_url: Option<WebSocketUrl>,
     remote_transport: Option<ExecServerTransportParams>,
     exec_backend: Arc<dyn ExecBackend>,
     filesystem: Arc<dyn ExecutorFileSystem>,
@@ -310,13 +310,7 @@ impl Environment {
 impl std::fmt::Debug for Environment {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Environment")
-            .field(
-                "exec_server_url",
-                &self
-                    .exec_server_url
-                    .as_deref()
-                    .map(websocket_url_without_query),
-            )
+            .field("exec_server_url", &self.exec_server_url)
             .finish_non_exhaustive()
     }
 }
@@ -341,7 +335,8 @@ impl Environment {
         exec_server_url: Option<String>,
         local_runtime_paths: Option<ExecServerRuntimePaths>,
     ) -> Result<Self, ExecServerError> {
-        let (exec_server_url, disabled) = normalize_exec_server_url(exec_server_url);
+        let (exec_server_url, disabled) =
+            normalize_exec_server_url(exec_server_url.map(Into::into));
         if disabled {
             return Err(ExecServerError::Protocol(
                 "disabled mode does not create an Environment".to_string(),
@@ -371,7 +366,7 @@ impl Environment {
     }
 
     pub(crate) fn remote_inner(
-        exec_server_url: String,
+        exec_server_url: impl Into<WebSocketUrl>,
         local_runtime_paths: Option<ExecServerRuntimePaths>,
     ) -> Self {
         Self::remote_with_transport(
@@ -412,7 +407,7 @@ impl Environment {
 
     /// Returns the remote exec-server URL when this environment is remote.
     pub fn exec_server_url(&self) -> Option<&str> {
-        self.exec_server_url.as_deref()
+        self.exec_server_url.as_ref().map(WebSocketUrl::as_str)
     }
 
     pub fn local_runtime_paths(&self) -> Option<&ExecServerRuntimePaths> {

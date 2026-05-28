@@ -21,9 +21,9 @@ pub struct ExecServerClientConnectOptions {
 }
 
 /// WebSocket connection arguments for a remote exec-server.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteExecServerConnectArgs {
-    pub websocket_url: String,
+    pub websocket_url: WebSocketUrl,
     pub client_name: String,
     pub connect_timeout: Duration,
     pub initialize_timeout: Duration,
@@ -49,10 +49,10 @@ pub(crate) struct StdioExecServerCommand {
 }
 
 /// Parameters used to connect to a remote exec-server environment.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ExecServerTransportParams {
     WebSocketUrl {
-        websocket_url: String,
+        websocket_url: WebSocketUrl,
         connect_timeout: Duration,
         initialize_timeout: Duration,
     },
@@ -63,50 +63,35 @@ pub(crate) enum ExecServerTransportParams {
     },
 }
 
-impl std::fmt::Debug for RemoteExecServerConnectArgs {
+/// WebSocket URL that redacts query params from debug output.
+#[derive(Clone, PartialEq, Eq)]
+pub struct WebSocketUrl(String);
+
+impl WebSocketUrl {
+    /// Returns the raw websocket URL, including any required query params.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for WebSocketUrl {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RemoteExecServerConnectArgs")
-            .field(
-                "websocket_url",
-                &websocket_url_without_query(&self.websocket_url),
-            )
-            .field("client_name", &self.client_name)
-            .field("connect_timeout", &self.connect_timeout)
-            .field("initialize_timeout", &self.initialize_timeout)
-            .field("resume_session_id", &self.resume_session_id)
+        f.debug_tuple("WebSocketUrl")
+            .field(&websocket_url_without_query(self.as_str()))
             .finish()
     }
 }
 
-impl std::fmt::Debug for ExecServerTransportParams {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::WebSocketUrl {
-                websocket_url,
-                connect_timeout,
-                initialize_timeout,
-            } => f
-                .debug_struct("WebSocketUrl")
-                .field("websocket_url", &websocket_url_without_query(websocket_url))
-                .field("connect_timeout", connect_timeout)
-                .field("initialize_timeout", initialize_timeout)
-                .finish(),
-            Self::StdioCommand {
-                command,
-                initialize_timeout,
-            } => f
-                .debug_struct("StdioCommand")
-                .field("command", command)
-                .field("initialize_timeout", initialize_timeout)
-                .finish(),
-        }
+impl From<String> for WebSocketUrl {
+    fn from(websocket_url: String) -> Self {
+        Self(websocket_url)
     }
 }
 
 impl ExecServerTransportParams {
-    pub(crate) fn websocket_url(websocket_url: String) -> Self {
+    pub(crate) fn websocket_url(websocket_url: impl Into<WebSocketUrl>) -> Self {
         Self::WebSocketUrl {
-            websocket_url,
+            websocket_url: websocket_url.into(),
             connect_timeout: DEFAULT_REMOTE_EXEC_SERVER_CONNECT_TIMEOUT,
             initialize_timeout: DEFAULT_REMOTE_EXEC_SERVER_INITIALIZE_TIMEOUT,
         }
@@ -172,7 +157,7 @@ mod tests {
     #[test]
     fn websocket_connect_debug_output_redacts_query() {
         let args = RemoteExecServerConnectArgs {
-            websocket_url: "ws://127.0.0.1:4512/?token=secret".to_string(),
+            websocket_url: "ws://127.0.0.1:4512/?token=secret".to_string().into(),
             client_name: "client".to_string(),
             connect_timeout: Duration::from_secs(1),
             initialize_timeout: Duration::from_secs(1),

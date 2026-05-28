@@ -19,7 +19,7 @@ pub async fn run_main(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     transport::run_transport(
         listen_url,
-        transport::DirectWebSocketAuth::Unauthenticated,
+        transport::WebSocketAuth::Unauthenticated,
         runtime_paths,
     )
     .await
@@ -32,7 +32,7 @@ pub async fn run_main_with_connection_token(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     transport::run_transport(
         listen_url,
-        transport::DirectWebSocketAuth::connection_token(connection_token)?,
+        transport::WebSocketAuth::connection_token(connection_token)?,
         runtime_paths,
     )
     .await

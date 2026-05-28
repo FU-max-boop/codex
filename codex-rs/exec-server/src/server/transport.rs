@@ -5,8 +5,8 @@ use axum::extract::State;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::http::Request;
 use axum::http::StatusCode;
-use axum::http::header::ORIGIN;
 use axum::http::Uri;
+use axum::http::header::ORIGIN;
 use axum::middleware;
 use axum::middleware::Next;
 use axum::response::IntoResponse;
@@ -46,7 +46,7 @@ pub enum ExecServerListenUrlParseError {
 }
 
 #[derive(Clone)]
-pub(crate) enum DirectWebSocketAuth {
+pub(crate) enum WebSocketAuth {
     Unauthenticated,
     ConnectionToken(String),
 }
@@ -97,7 +97,7 @@ pub(crate) fn parse_listen_url(
 
 pub(crate) async fn run_transport(
     listen_url: &str,
-    direct_websocket_auth: DirectWebSocketAuth,
+    direct_websocket_auth: WebSocketAuth,
     runtime_paths: ExecServerRuntimePaths,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     match parse_listen_url(listen_url)? {
@@ -105,10 +105,7 @@ pub(crate) async fn run_transport(
             run_websocket_listener(bind_address, direct_websocket_auth, runtime_paths).await
         }
         ExecServerListenTransport::Stdio => {
-            if matches!(
-                direct_websocket_auth,
-                DirectWebSocketAuth::ConnectionToken(_)
-            ) {
+            if matches!(direct_websocket_auth, WebSocketAuth::ConnectionToken(_)) {
                 return Err(Box::new(
                     ExecServerListenUrlParseError::ConnectionTokenRequiresWebSocket,
                 ));
@@ -147,7 +144,7 @@ where
 
 async fn run_websocket_listener(
     bind_address: SocketAddr,
-    direct_websocket_auth: DirectWebSocketAuth,
+    direct_websocket_auth: WebSocketAuth,
     runtime_paths: ExecServerRuntimePaths,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let listener = TcpListener::bind(bind_address).await?;
@@ -175,7 +172,7 @@ async fn run_websocket_listener(
 
 #[derive(Clone)]
 struct ExecServerWebSocketState {
-    direct_websocket_auth: DirectWebSocketAuth,
+    direct_websocket_auth: WebSocketAuth,
     processor: ConnectionProcessor,
 }
 
@@ -223,7 +220,7 @@ async fn websocket_upgrade_handler(
         .into_response()
 }
 
-impl DirectWebSocketAuth {
+impl WebSocketAuth {
     pub(crate) fn connection_token(
         connection_token: String,
     ) -> Result<Self, ExecServerListenUrlParseError> {

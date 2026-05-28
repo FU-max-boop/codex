@@ -14,8 +14,8 @@ use tokio::io::duplex;
 use tokio::time::timeout;
 
 use super::DEFAULT_LISTEN_URL;
-use super::DirectWebSocketAuth;
 use super::ExecServerListenTransport;
+use super::WebSocketAuth;
 use super::parse_listen_url;
 use super::run_stdio_connection_with_io;
 use super::run_transport;
@@ -152,7 +152,7 @@ fn parse_listen_url_rejects_unsupported_url() {
 async fn connection_token_rejects_stdio_listen_transport() {
     let err = run_transport(
         "stdio",
-        DirectWebSocketAuth::ConnectionToken("secret".to_string()),
+        WebSocketAuth::ConnectionToken("secret".to_string()),
         test_runtime_paths(),
     )
     .await
@@ -165,7 +165,7 @@ async fn connection_token_rejects_stdio_listen_transport() {
 
 #[test]
 fn connection_token_rejects_empty_value() {
-    let err = match DirectWebSocketAuth::connection_token(String::new()) {
+    let err = match WebSocketAuth::connection_token(String::new()) {
         Ok(_) => panic!("empty connection token should reject"),
         Err(err) => err,
     };

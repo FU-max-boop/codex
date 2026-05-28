@@ -2,6 +2,7 @@ use async_trait::async_trait;
 
 use crate::Environment;
 use crate::ExecServerError;
+use crate::client_api::WebSocketUrl;
 use crate::environment::CODEX_EXEC_SERVER_URL_ENV_VAR;
 use crate::environment::LOCAL_ENVIRONMENT_ID;
 use crate::environment::REMOTE_ENVIRONMENT_ID;
@@ -33,29 +34,17 @@ pub enum EnvironmentDefault {
 }
 
 /// Default provider backed by `CODEX_EXEC_SERVER_URL`.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct DefaultEnvironmentProvider {
-    exec_server_url: Option<String>,
-}
-
-impl std::fmt::Debug for DefaultEnvironmentProvider {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DefaultEnvironmentProvider")
-            .field(
-                "exec_server_url",
-                &self
-                    .exec_server_url
-                    .as_deref()
-                    .map(crate::client_api::websocket_url_without_query),
-            )
-            .finish()
-    }
+    exec_server_url: Option<WebSocketUrl>,
 }
 
 impl DefaultEnvironmentProvider {
     /// Builds a provider from an already-read raw `CODEX_EXEC_SERVER_URL` value.
     pub fn new(exec_server_url: Option<String>) -> Self {
-        Self { exec_server_url }
+        Self {
+            exec_server_url: exec_server_url.map(Into::into),
+        }
     }
 
     /// Builds a provider by reading `CODEX_EXEC_SERVER_URL`.
@@ -101,11 +90,17 @@ impl EnvironmentProvider for DefaultEnvironmentProvider {
     }
 }
 
-pub(crate) fn normalize_exec_server_url(exec_server_url: Option<String>) -> (Option<String>, bool) {
-    match exec_server_url.as_deref().map(str::trim) {
+pub(crate) fn normalize_exec_server_url(
+    exec_server_url: Option<WebSocketUrl>,
+) -> (Option<WebSocketUrl>, bool) {
+    match exec_server_url
+        .as_ref()
+        .map(WebSocketUrl::as_str)
+        .map(str::trim)
+    {
         None | Some("") => (None, false),
         Some(url) if url.eq_ignore_ascii_case("none") => (None, true),
-        Some(url) => (Some(url.to_string()), false),
+        Some(url) => (Some(url.to_string().into()), false),
     }
 }
 

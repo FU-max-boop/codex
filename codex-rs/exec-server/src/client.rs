@@ -119,7 +119,7 @@ impl From<StdioExecServerConnectArgs> for ExecServerClientConnectOptions {
 impl RemoteExecServerConnectArgs {
     pub fn new(websocket_url: String, client_name: String) -> Self {
         Self {
-            websocket_url,
+            websocket_url: websocket_url.into(),
             client_name,
             connect_timeout: CONNECT_TIMEOUT,
             initialize_timeout: INITIALIZE_TIMEOUT,
@@ -1525,7 +1525,7 @@ mod tests {
         });
 
         let client = LazyRemoteExecServerClient::new(ExecServerTransportParams::WebSocketUrl {
-            websocket_url,
+            websocket_url: websocket_url.into(),
             connect_timeout: Duration::from_secs(1),
             initialize_timeout: Duration::from_secs(1),
         });

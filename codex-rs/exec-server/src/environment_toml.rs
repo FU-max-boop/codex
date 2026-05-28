@@ -150,7 +150,7 @@ fn parse_environment_toml(
         (Some(url), None) => {
             let url = validate_websocket_url(url)?;
             ExecServerTransportParams::WebSocketUrl {
-                websocket_url: url,
+                websocket_url: url.into(),
                 connect_timeout,
                 initialize_timeout,
             }
@@ -617,7 +617,7 @@ mod tests {
         assert_eq!(
             provider.environments[0].1,
             ExecServerTransportParams::WebSocketUrl {
-                websocket_url: "ws://127.0.0.1:8765".to_string(),
+                websocket_url: "ws://127.0.0.1:8765".to_string().into(),
                 connect_timeout: Duration::from_secs(12),
                 initialize_timeout: Duration::from_secs(34),
             }

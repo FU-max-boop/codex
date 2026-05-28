@@ -59,7 +59,7 @@ impl ExecServerClient {
     ) -> Result<Self, ExecServerError> {
         ensure_rustls_crypto_provider();
         let websocket_url = args.websocket_url.clone();
-        let websocket_url_for_logs = websocket_url_without_query(&websocket_url);
+        let websocket_url_for_logs = websocket_url_without_query(websocket_url.as_str());
         let connect_timeout = args.connect_timeout;
         let (stream, _) = timeout(connect_timeout, connect_async(websocket_url.as_str()))
             .await
@@ -73,7 +73,7 @@ impl ExecServerClient {
             })?;
 
         let connection_label = format!("exec-server websocket {websocket_url_for_logs}");
-        let connection = if is_rendezvous_harness_url(&websocket_url) {
+        let connection = if is_rendezvous_harness_url(websocket_url.as_str()) {
             harness_connection_from_websocket(stream, connection_label)
         } else {
             JsonRpcConnection::from_websocket(stream, connection_label)
