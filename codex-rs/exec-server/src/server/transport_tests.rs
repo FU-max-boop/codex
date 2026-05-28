@@ -14,9 +14,11 @@ use tokio::io::duplex;
 use tokio::time::timeout;
 
 use super::DEFAULT_LISTEN_URL;
+use super::DirectWebSocketAuth;
 use super::ExecServerListenTransport;
 use super::parse_listen_url;
 use super::run_stdio_connection_with_io;
+use super::run_transport;
 use crate::ExecServerRuntimePaths;
 use crate::protocol::INITIALIZE_METHOD;
 use crate::protocol::INITIALIZED_METHOD;
@@ -143,6 +145,30 @@ fn parse_listen_url_rejects_unsupported_url() {
         err.to_string(),
         "unsupported --listen URL `http://127.0.0.1:1234`; expected `ws://IP:PORT` or `stdio`"
     );
+}
+
+#[tokio::test]
+async fn connection_token_rejects_stdio_listen_transport() {
+    let err = run_transport(
+        "stdio",
+        DirectWebSocketAuth::ConnectionToken("secret".to_string()),
+        test_runtime_paths(),
+    )
+    .await
+    .expect_err("connection token should require websocket listen transport");
+    assert_eq!(
+        err.to_string(),
+        "--connection-token requires `--listen ws://IP:PORT`"
+    );
+}
+
+#[test]
+fn connection_token_rejects_empty_value() {
+    let err = match DirectWebSocketAuth::connection_token(String::new()) {
+        Ok(_) => panic!("empty connection token should reject"),
+        Err(err) => err,
+    };
+    assert_eq!(err.to_string(), "--connection-token must not be empty");
 }
 
 async fn write_jsonrpc_line(writer: &mut tokio::io::DuplexStream, message: &JSONRPCMessage) {

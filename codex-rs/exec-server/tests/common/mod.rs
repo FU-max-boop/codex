@@ -198,7 +198,7 @@ fn maybe_run_exec_server_from_test_binary(guard: Option<&TestBinaryDispatchGuard
         Some(connection_token) => {
             runtime.block_on(codex_exec_server::run_main_with_connection_token(
                 &listen_url,
-                codex_exec_server::DirectWebSocketConnectionToken::new(connection_token),
+                connection_token,
                 runtime_paths,
             ))
         }

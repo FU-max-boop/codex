@@ -482,7 +482,7 @@ struct AppServerCommand {
     auth: codex_app_server::AppServerWebsocketAuthArgs,
 }
 
-#[derive(Debug, Parser)]
+#[derive(Parser)]
 struct ExecServerCommand {
     /// Error out when config.toml contains fields that are not recognized by this version of Codex.
     #[arg(long = "strict-config", default_value_t = false)]
@@ -496,6 +496,7 @@ struct ExecServerCommand {
     #[arg(
         long = "connection-token",
         value_name = "TOKEN",
+        value_parser = parse_connection_token,
         conflicts_with = "remote"
     )]
     connection_token: Option<String>,
@@ -515,6 +516,23 @@ struct ExecServerCommand {
     /// Use Agent Identity auth from CODEX_ACCESS_TOKEN for remote registration.
     #[arg(long = "use-agent-identity-auth", requires = "remote")]
     use_agent_identity_auth: bool,
+}
+
+impl std::fmt::Debug for ExecServerCommand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExecServerCommand")
+            .field("strict_config", &self.strict_config)
+            .field("listen", &self.listen)
+            .field(
+                "connection_token",
+                &self.connection_token.as_ref().map(|_| "<redacted>"),
+            )
+            .field("remote", &self.remote)
+            .field("environment_id", &self.environment_id)
+            .field("name", &self.name)
+            .field("use_agent_identity_auth", &self.use_agent_identity_auth)
+            .finish()
+    }
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -1529,7 +1547,7 @@ async fn run_exec_server_command(
         match cmd.connection_token {
             Some(connection_token) => codex_exec_server::run_main_with_connection_token(
                 listen_url,
-                codex_exec_server::DirectWebSocketConnectionToken::new(connection_token),
+                connection_token,
                 runtime_paths,
             )
             .await
@@ -1611,6 +1629,13 @@ fn validate_api_key_remote_host(base_url: &str) -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+fn parse_connection_token(value: &str) -> Result<String, String> {
+    if value.is_empty() {
+        return Err("connection token must not be empty".to_string());
+    }
+    Ok(value.to_string())
 }
 
 async fn load_exec_server_config(
@@ -3033,6 +3058,31 @@ mod tests {
                 ..
             })) if token == "secret"
         );
+    }
+
+    #[test]
+    fn exec_server_connection_token_flag_rejects_empty_value() {
+        let err = MultitoolCli::try_parse_from(["codex", "exec-server", "--connection-token", ""])
+            .expect_err("empty connection token should reject");
+        assert!(
+            err.to_string()
+                .contains("connection token must not be empty")
+        );
+    }
+
+    #[test]
+    fn exec_server_connection_token_debug_output_redacts_value() {
+        let cli =
+            MultitoolCli::try_parse_from(["codex", "exec-server", "--connection-token", "secret"])
+                .expect("parse");
+        let Some(Subcommand::ExecServer(command)) = cli.subcommand else {
+            panic!("expected exec-server command");
+        };
+
+        let debug = format!("{command:?}");
+
+        assert!(debug.contains("<redacted>"));
+        assert!(!debug.contains("secret"));
     }
 
     #[test]

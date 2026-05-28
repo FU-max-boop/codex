@@ -38,6 +38,8 @@ pub(crate) enum ExecServerListenTransport {
 pub enum ExecServerListenUrlParseError {
     UnsupportedListenUrl(String),
     InvalidWebSocketListenUrl(String),
+    EmptyConnectionToken,
+    ConnectionTokenRequiresWebSocket,
 }
 
 #[derive(Clone)]
@@ -57,6 +59,12 @@ impl std::fmt::Display for ExecServerListenUrlParseError {
                 f,
                 "invalid websocket --listen URL `{listen_url}`; expected `ws://IP:PORT`"
             ),
+            ExecServerListenUrlParseError::EmptyConnectionToken => {
+                write!(f, "--connection-token must not be empty")
+            }
+            ExecServerListenUrlParseError::ConnectionTokenRequiresWebSocket => {
+                write!(f, "--connection-token requires `--listen ws://IP:PORT`")
+            }
         }
     }
 }
@@ -93,7 +101,17 @@ pub(crate) async fn run_transport(
         ExecServerListenTransport::WebSocket(bind_address) => {
             run_websocket_listener(bind_address, direct_websocket_auth, runtime_paths).await
         }
-        ExecServerListenTransport::Stdio => run_stdio_connection(runtime_paths).await,
+        ExecServerListenTransport::Stdio => {
+            if matches!(
+                direct_websocket_auth,
+                DirectWebSocketAuth::ConnectionToken(_)
+            ) {
+                return Err(Box::new(
+                    ExecServerListenUrlParseError::ConnectionTokenRequiresWebSocket,
+                ));
+            }
+            run_stdio_connection(runtime_paths).await
+        }
     }
 }
 
@@ -203,6 +221,15 @@ async fn websocket_upgrade_handler(
 }
 
 impl DirectWebSocketAuth {
+    pub(crate) fn connection_token(
+        connection_token: String,
+    ) -> Result<Self, ExecServerListenUrlParseError> {
+        if connection_token.is_empty() {
+            return Err(ExecServerListenUrlParseError::EmptyConnectionToken);
+        }
+        Ok(Self::ConnectionToken(connection_token))
+    }
+
     fn allows(&self, uri: &Uri) -> bool {
         match self {
             Self::Unauthenticated => true,
