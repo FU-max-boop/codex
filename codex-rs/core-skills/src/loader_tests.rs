@@ -1302,6 +1302,53 @@ async fn namespaces_plugin_skills_using_plugin_name() {
 }
 
 #[tokio::test]
+async fn loads_plugin_skill_when_qualified_name_exceeds_local_name_limit() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let plugin_root = root.path().join("plugins/build-web-data-visualization");
+    let skill_name = "grammar-of-graphics-and-declarative-visualization";
+    let skill_path = write_raw_skill_at(
+        &plugin_root.join("skills"),
+        skill_name,
+        "description: grammar of graphics guidance",
+    );
+    fs::create_dir_all(plugin_root.join(".codex-plugin")).unwrap();
+    fs::write(
+        plugin_root.join(".codex-plugin/plugin.json"),
+        r#"{"name":"build-web-data-visualization"}"#,
+    )
+    .unwrap();
+
+    let outcome = load_skills_from_roots([SkillRoot {
+        path: plugin_root.join("skills").abs(),
+        scope: SkillScope::User,
+        file_system: Arc::clone(&LOCAL_FS),
+        plugin_id: Some("build-web-data-visualization@test".to_string()),
+        plugin_root: Some(plugin_root.abs()),
+    }])
+    .await;
+
+    assert!(
+        outcome.errors.is_empty(),
+        "unexpected errors: {:?}",
+        outcome.errors
+    );
+    assert_eq!(
+        outcome.skills,
+        vec![SkillMetadata {
+            name: format!("build-web-data-visualization:{skill_name}"),
+            description: "grammar of graphics guidance".to_string(),
+            short_description: None,
+            interface: None,
+            dependencies: None,
+            policy: None,
+            path_to_skills_md: normalized(&skill_path),
+            scope: SkillScope::User,
+            plugin_id: Some("build-web-data-visualization@test".to_string()),
+        }]
+    );
+}
+
+#[tokio::test]
 async fn loads_short_description_from_metadata() {
     let codex_home = tempfile::tempdir().expect("tempdir");
     let skill_dir = codex_home.path().join("skills/demo");
